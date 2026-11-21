@@ -10,11 +10,11 @@ This repository contains the materials, demos, and resources used during the ses
 
 Hasta ahora hemos utilizado LLMs para resolver muchos de estos problemas, pero acaba de aparecer una alternativa diseñada específicamente para tomar decisiones de forma rápida, estructurada y a un coste muy reducido: los **Decision Models**.
 
-En esta sesión descubriremos esta nueva categoría de modelos de IA, centrándonos en **Microsoft-Decision-1**, disponible en Microsoft Foundry.
+En esta sesión descubriremos esta nueva categoría de modelos de IA, centrándonos en **Microsoft-Decision-1.1**, disponible en Microsoft Foundry.
 
 Empezaremos desde cero: qué problemas resuelve, en qué se diferencia de un LLM tradicional y cómo funciona la **Decisions API** para realizar clasificaciones, seleccionar entre distintas opciones o evaluar resultados mediante puntuaciones y probabilidades.
 
-Y, como no podía ser de otra manera, pasaremos de la teoría a la práctica con una **demo en .NET**, donde integraremos Microsoft-Decision-1 en un escenario real y veremos cómo incorporar estas decisiones inteligentes a nuestras aplicaciones y agentes de IA.
+Y, como no podía ser de otra manera, pasaremos de la teoría a la práctica con una **demo en .NET**, donde integraremos Microsoft-Decision-1.1 en un escenario real y veremos cómo incorporar estas decisiones inteligentes a nuestras aplicaciones y agentes de IA.
 
 Porque no todo necesita un LLM que genere texto. **A veces, lo único que necesitamos es que la IA tome una buena decisión.**
 
@@ -24,6 +24,10 @@ Porque no todo necesita un LLM que genere texto. **A veces, lo único que necesi
 - [`src`](./src) — Source code and demos
 - [`docs`](./docs) — Additional documentation and supporting material
 - [`assets`](./assets) — Images and other session assets
+
+## Run the package sorting demo
+
+The [presenter runbook](docs/demo-runbook.md) covers local startup, Foundry configuration, the raw HTTP call, and the 50-photo conveyor run.
 
 ## 🚀 About this session
 

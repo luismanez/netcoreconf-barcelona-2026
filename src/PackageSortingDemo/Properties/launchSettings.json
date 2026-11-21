@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "PackageSortingDemo": {
+      "commandName": "Project",
+      "applicationUrl": "http://127.0.0.1:5137",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}
