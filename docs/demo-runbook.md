@@ -79,6 +79,16 @@ base64 < assets/demo-packages/P002.jpg | tr -d '\r\n' |
 )
 ```
 
+### Change the photo in Postman on macOS
+
+Run this from the repository root to copy the JPEG as a single line of Base64. Change the filename to switch photos.
+
+```bash
+base64 < assets/demo-packages/P002.jpg | tr -d '\r\n' | pbcopy
+```
+
+In Postman, open **Body → raw** and paste over the value of `assets["package.jpeg"].data_base64`, keeping the surrounding double quotes.
+
 ## Run the conveyor
 
 1. Select all 50 files in [the stage photo set](../assets/demo-packages/) and drop them onto the page together. Wait for **Batch staged**, then click **Start sorting** once for the entire batch.
