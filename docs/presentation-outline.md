@@ -1,6 +1,6 @@
 # NetCoreConf Barcelona 2026 presentation outline
 
-Working notes for developing Luis Mañez’s 45-minute session, **Decisions API from zero to hero: IA que decide, no que escribe**. The outline includes 13 slides, with theory first, HTTP requests shown exclusively in Postman, and the .NET package-sorting demo as the closing segment. [Session abstract](../README.md#session-description) · [Session banner](../assets/session_banner.jpeg)
+Working notes for developing Luis Mañez’s 45-minute session, **Decisions API from zero to hero: IA que decide, no que escribe**. The session introduces the API in Postman, walks through the .NET integration in PowerPoint, and closes with the live package-sorting demo. [Session abstract](../README.md#session-description) · [Session banner](../assets/session_banner.jpeg)
 
 The main idea is that a decision model evaluates the evidence and returns a structured result. The application uses that result to choose an action or send the case for review.
 
@@ -54,9 +54,120 @@ Use the Foundry endpoint `POST /providers/microsoft/v1/systemone` in Postman. Pr
 
 [Foundry HTTP contract](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision#call-the-decision-api) · [Example payload in the runbook](demo-runbook.md#show-the-raw-request) · [P002 photo](../assets/demo-packages/P002.jpg) · [Operator notes](../src/PackageSortingDemo/Data/packages.json)
 
-## 35–45 minutes · Live .NET demo and close
+## 35–45 minutes · .NET walkthrough, live demo, and close
 
-**Slide 13 · The package-sorting conveyor**
+### Code walkthrough
+
+Use each numbered section as a slide topic. The excerpts focus on one package before showing how the browser receives updates for the whole batch. Comments mark omitted code where it matters.
+
+#### 1. Build the multimodal request
+
+`state` combines the warehouse note with a reference to the Base64 photo in `assets`. One request asks for the probability of visible damage (`noul`), a route (`choice`), and an urgency rating (`score`). [FoundryClient.cs, `BuildRequest`](../src/PackageSortingDemo/Foundry/FoundryClient.cs#L78)
+
+```csharp
+var asset = $"package.{format}";
+return JsonSerializer.SerializeToUtf8Bytes(new
+{
+    model = deployment,
+    state = $"Package photo: image:{asset}\nWarehouse note: {note}",
+    assets = new Dictionary<string, object>
+    {
+        [asset] = new { type = "image", format, data_base64 = Convert.ToBase64String(image) }
+    },
+    questions = new
+    {
+        visible_damage = new { type = "noul" /* instructions omitted */ },
+        route = new { type = "choice" /* instructions and criteria omitted */ },
+        urgency = new { type = "score" /* instructions and criteria omitted */ }
+    }
+});
+```
+
+#### 2. Call Foundry and measure latency
+
+`HttpClient` sends the JSON to the System One endpoint. The stopwatch runs from just before the POST until the response body has been read. [FoundryClient.cs, `DecideAsync`](../src/PackageSortingDemo/Foundry/FoundryClient.cs#L37)
+
+```csharp
+using var request = new HttpRequestMessage(HttpMethod.Post,
+    new Uri(endpoint, "/providers/microsoft/v1/systemone"));
+request.Headers.Add("api-key", settings.ApiKey);
+request.Content = new ByteArrayContent(BuildRequest(settings.Deployment, note, image, format));
+request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+
+// Deadline setup and exception handling omitted.
+var started = Stopwatch.GetTimestamp();
+using var response = await http.SendAsync(
+    request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+var body = await response.Content.ReadAsStringAsync(deadline.Token);
+var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+```
+
+#### 3. Read the typed decision
+
+The keys in `answers` match the question names. The parser reads the damage probability on a 0–1 scale, the urgency score on a 0–3 scale, and the selected route with the probabilities for all three options. It validates them before creating a `DecisionResult`. [FoundryClient.cs, `ReadDecision`](../src/PackageSortingDemo/Foundry/FoundryClient.cs#L123)
+
+```csharp
+using var document = JsonDocument.Parse(body);
+var answers = document.RootElement.GetProperty("answers");
+var damage = ReadNumber(answers.GetProperty("visible_damage"), "noul", 1);
+var urgency = ReadNumber(answers.GetProperty("urgency"), "score", 3);
+
+var routeAnswer = answers.GetProperty("route");
+var route = routeAnswer.GetProperty("choice").GetString();
+var distribution = routeAnswer.GetProperty("probabilities");
+var probabilities = new Dictionary<string, double>
+{
+    ["continue"] = ReadNumber(distribution, "continue", 1),
+    ["repack"] = ReadNumber(distribution, "repack", 1),
+    ["inspect"] = ReadNumber(distribution, "inspect", 1)
+};
+if (route is null || !probabilities.ContainsKey(route))
+    throw new JsonException("Unexpected route.");
+
+return new DecisionResult(damage, route, probabilities, urgency);
+```
+
+#### 4. Apply the review threshold
+
+The application compares the probability of the proposed route with its configured threshold. If the probability falls below the threshold, the package goes to `inspect` and the UI flags it for human review. Otherwise, the proposed route stands. [BatchStore.cs, `ApplyThreshold`](../src/PackageSortingDemo/Batches/BatchStore.cs#L30)
+
+```csharp
+public void ApplyThreshold(double threshold)
+{
+    var decision = Call!.Decision!;
+    Threshold = threshold;
+    HumanReview = decision.RouteProbabilities[decision.ProposedRoute] < threshold;
+    Route = HumanReview ? "inspect" : decision.ProposedRoute;
+}
+```
+
+#### 5. Update the conveyor as decisions arrive
+
+ASP.NET Core sends batch events through Server-Sent Events. Each Foundry call returns a complete decision for one package. The browser receives a separate stream of application events and updates the package and scoreboard as results arrive. [BatchEndpoints.cs, `Stream` and `ReadEvents`](../src/PackageSortingDemo/Batches/BatchEndpoints.cs#L67) · [App.tsx, `EventSource` handler](../src/PackageSortingDemo/ClientApp/src/App.tsx#L67)
+
+```csharp
+// Stream endpoint
+return TypedResults.ServerSentEvents(ReadEvents(batch, cancellationToken));
+
+// Inside ReadEvents
+await foreach (var message in batch.Events.Reader.ReadAllAsync(cancellationToken))
+    yield return new(message);
+```
+
+```tsx
+const events = new EventSource(`/api/batches/${batchId}/events`)
+
+events.onmessage = async message => {
+  const event = JSON.parse(message.data) as BatchEvent
+  // Connection and completion handling omitted.
+  if (event.item && event.kind === 'item') updateItem(event.item)
+  if (event.metrics) setMetrics(event.metrics)
+}
+```
+
+### Live run
+
+After the code slides, start the app from the terminal and open the conveyor in the browser. [Demo runbook](demo-runbook.md#start-the-app)
 
 1. Launch the 50-photo batch and watch the results arrive. The ASP.NET Core backend makes one Foundry call per package with up to eight in flight by default. React receives updates via Server-Sent Events.
 2. Open a package to show the photo, operator note, raw Foundry response, proposed route, applied route, and HTTP timing.
