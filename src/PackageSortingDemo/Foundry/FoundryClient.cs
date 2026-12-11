@@ -22,9 +22,14 @@ internal sealed record DecisionResult(
 
 internal sealed record DecisionCall(DecisionResult? Decision, string? RawJson, double? HttpMs, string? Error);
 
-internal sealed class FoundryClient(HttpClient http, IOptions<FoundryOptions> options)
+internal sealed class FoundryClient(
+    HttpClient http,
+    IOptions<FoundryOptions> options)
 {
-    public async Task<DecisionCall> DecideAsync(string note, byte[] image, string format, CancellationToken cancellationToken)
+    public async Task<DecisionCall> DecideAsync(string note,
+                                                byte[] image,
+                                                string format,
+                                                CancellationToken cancellationToken)
     {
         var settings = options.Value;
         if (!Uri.TryCreate(settings.Endpoint, UriKind.Absolute, out var endpoint) ||
